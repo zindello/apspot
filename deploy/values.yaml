@@ -26,10 +26,12 @@ env:
   BLACKLIST: RGSTRY
 
 # cores 1 and memory 256 were caps on cluster-01.
+# Memory from 3 December 2026 (the owner): the request at its average working set, the limit at its
+# peak plus a fifth (figures in the pull request).
 resources:
   requests:
     cpu: 50m
-    memory: 64Mi
+    memory: 48Mi
   limits:
     cpu: "1"
-    memory: 256Mi
+    memory: 48Mi
