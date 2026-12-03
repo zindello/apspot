@@ -35,3 +35,7 @@ resources:
   limits:
     cpu: "1"
     memory: 48Mi
+
+# Pod priority (cluster-platform priority-classes/): apspot.radio's APRS gateway at apps-critical,
+# with the public sites (the owner, 3 December 2026). values-dev.yaml sets its own.
+priorityClassName: apps-critical
