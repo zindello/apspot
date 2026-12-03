@@ -22,6 +22,10 @@ spec:
         app.kubernetes.io/name: {{ .Values.name }}
         app.kubernetes.io/part-of: apspot-aprs
     spec:
+      {{- /* The pods' PriorityClass (values: priorityClassName). */}}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
       automountServiceAccountToken: false
       # Off a lost node in 30 seconds, not Kubernetes' default 5 minutes (the owner, 2 November
       # 2026: "Once it's dead it's dead"). The gateway has no volume, so its replacement starts at
