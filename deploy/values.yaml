@@ -26,14 +26,14 @@ env:
   BLACKLIST: RGSTRY
 
 # From the 8 December 2026 review (cluster-docs O1209): request the settled minimum (median of
-# daily lows), limit the peak plus a fifth; figures in cluster-docs docs/reports/resources-2026-12-08.md.
+# daily lows), limit twice the peak (O1210); figures in cluster-docs docs/reports/resources-2026-12-08.md.
 resources:
   requests:
     cpu: 5m
     memory: 32Mi
   limits:
-    cpu: 1200m
-    memory: 48Mi
+    cpu: "2"
+    memory: 80Mi
 
 # Pod priority (cluster-platform priority-classes/): apspot.radio's APRS gateway at apps-critical,
 # with the public sites (the owner, 3 December 2026). values-dev.yaml sets its own.
