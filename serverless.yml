@@ -9,7 +9,7 @@ provider:
   name: aws
   stage: ${opt:stage}-
   region: ap-southeast-2
-  runtime: python3.12
+  runtime: python3.15
   architecture: arm64
   memorySize: 512
   # Must stay under HTTP API's hard 30s integration cap, or the gateway can

@@ -1,5 +1,6 @@
 # Local test dependencies. boto3 is stubbed in conftest.py (it is provided by
 # the AWS Lambda runtime, not vendored), so only the lambdas' real third-party
-# import — requests — plus pytest are needed to run the suite.
-pytest
-requests
+# import — requests — plus pytest are needed to run the suite. Pinned, so CI's
+# run (.github/workflows/test.yml) is the same each time; Renovate offers updates.
+pytest==9.2.0
+requests==2.34.2
