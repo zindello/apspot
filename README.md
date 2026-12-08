@@ -1,9 +1,19 @@
-APRS Daemon - runs in-house on zindello-server (migrated off AWS Fargate)
+APRS Daemon (apspot-aprs) - runs on zindello's Kubernetes cluster (cluster-02)
 
 Monitors APRS-IS for incoming messages and calls API. Handles sending messages back to APRS-IS.
+The code is `docker/fargate_handler.py`; its image is `docker/DockerfileAPSPOT`.
 
-Built and deployed via `.github/workflows/build-aprs-gateway.yml` on pushes to `docker/**` —
-see `zindello/internal-server`'s `stacks/apspot-aprs/` for the Swarm stack definition.
+- **Image:** `.github/workflows/image-aprs.yml`, on each pull request into `dev` or `main` that
+  changes `docker/`, builds the image on GitHub's runners, pushes it to
+  `ghcr.io/zindello/apspot-aprs` tagged with the PR's head commit, and writes that tag into
+  `deploy/values.yaml` on the PR's branch.
+- **Deploy:** `deploy/` is its Helm chart. Argo CD deploys it into the `dmz-apspot-aprs`
+  namespace as two instances: `apspot-aprs` (callsign APSPOT) from `main`, with
+  `deploy/values.yaml`, and `apspot-aprs-dev` (callsign APSPO7) from `dev`, with
+  `deploy/values-dev.yaml` over it. Both deploy themselves when their branch changes.
+- **Dev, then main:** a change goes into `dev` by pull request, which deploys `apspot-aprs-dev`;
+  promoting `dev` to `main` (a pull request from `dev` into `main`) deploys the same image, tag
+  and all, as `apspot-aprs`. The promotion builds nothing.
 
 
 Email Receive/Response - Lambda

@@ -15,7 +15,7 @@ replicas: 1
 image:
   repository: ghcr.io/zindello/apspot-aprs
   # The commit the image was built from. Written by CI on the pull request; don't edit.
-  tag: "853cda66a3017e42c1c573729e73ba0ce5a05a69"
+  tag: "2989875aa691d1779623b95d64577ed65188f9f4"
 
 # Not secrets: an APRS-IS passcode is a public checksum of the callsign, sent in the clear
 # in every packet.
