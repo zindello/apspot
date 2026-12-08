@@ -14,28 +14,54 @@ pota_api_dev_url = os.environ['pota_api_dev_url']
 
 APSPOTAPIURL = os.getenv('APSPOTAPIURL')
 
+# The usage replies, as apspot.radio's Usage page sets them out: "USAGE" lists the types,
+# "USAGE <TYPE>" (APRS, SMS, WINLINK) gives that type's basics, and "USAGE <TYPE> <ACTIVITY>"
+# an example spot. "USAGE <ACTIVITY>" (the older form) still answers with the APRS example.
+# Lines are kept within APRS's 67-character message limit (SMS-only lines may run longer).
+USAGE_EXAMPLES = {
+    "WWFF": "WWFF VKFF-1929 7.144 SSB CQCQ",
+    "SOTA": "SOTA VK3/VN-030 7.090 SSB CQCQ",
+    "SIOTA": "SIOTA VK-YNE5 7.090 SSB CQCQ",
+    "POTA": "POTA VK-3024 7.195 SSB CQCQ",
+}
+
+USAGE_COMMON = [
+    "ACTIVITIES: WWFF, SOTA, POTA, SIOTA | CASE INSENSITIVE",
+    "MODES: SSB, CW, FM, AM, DATA, AND FT8 FOR POTA",
+    "INCLUDE \"APTEST\" IN THE COMMENT AND THE SPOT WILL NOT BE POSTED",
+]
+
 USAGESTRING = {
     "USAGE": [
-        "APSPOT USAGE INFORMATION - 6 MSGS",
-        "TO SPOT SEND: \"! <Target> <Ref> <Freq> <Mode> <Comment>\" WITHOUT QUOTES",
-        "TO GET SPOTS SEND: \"SPOTS TARGET\" | REQUESTS ARE CASE INSENSITIVE",
-        "VALID TARGETS: SOTA, WWFF, POTA, SIOTA",
-        "FOR MORE HELP SEND USAGE <Target> EG:\"USAGE WWFF\"",
-        "INCLUDE \"APTEST\" IN COMMENT AND SPOT WILL NOT BE POSTED"
+        "APSPOT USAGE TYPES: APRS, SMS, WINLINK",
+        "FOR A TYPE SEND \"USAGE <TYPE>\" EG: \"USAGE APRS\"",
+        "FOR AN EXAMPLE SEND \"USAGE <TYPE> <ACTIVITY>\" EG: \"USAGE APRS SOTA\"",
+        "FULL INSTRUCTIONS: APSPOT.RADIO",
     ],
-    "USAGE WWFF": [
-        "EXAMPLE: \"! WWFF VKFF-1929 7.144 SSB CQCQ\""
-    ],
-    "USAGE SOTA": [
-        "EXAMPLE: \"! SOTA VK3/VN-030 7.090 SSB QCQ\""
-    ],
-    "USAGE SIOTA": [
-        "EXAMPLE: \"! SIOTA VK-YNE5 7.090 SSB CQCQ\""
-    ],
-    "USAGE POTA": [
-        "EXAMPLE: \"! POTA VK-3024 7.195 SSB CQCQ\""
-    ]
+    "USAGE APRS": [
+        "APRS: SEND MESSAGES TO APSPOT IN THE CALLSIGN FIELD",
+        "TO SPOT SEND: \"! <ACTIVITY> <REF> <FREQ MHZ> <MODE> <COMMENT>\"",
+        "TO GET SPOTS SEND: \"SPOTS <ACTIVITY> <MODE> <COUNT>\" (3 BY DEFAULT)",
+    ] + USAGE_COMMON,
+    "USAGE SMS": [
+        "SMS: TEXT YOUR REGIONAL APSPOT NUMBER (SEE APSPOT.RADIO)",
+        "TO SPOT SEND: \"!<CALLSIGN> <ACTIVITY> <REF> <FREQ MHZ> <MODE> <COMMENT>\"",
+        "NO SPACE BETWEEN \"!\" AND YOUR CALLSIGN",
+        "TO GET SPOTS SEND: \"SPOTS <ACTIVITY> <MODE> <COUNT>\" (3 BY DEFAULT)",
+        "TO SEARCH FOR A PARK OR REF SEND: \"? <SEARCH TERMS>\"",
+    ] + USAGE_COMMON,
+    "USAGE WINLINK": [
+        "WINLINK: SEND TO APSPOT@APSPOT.RADIO, THE COMMAND IN THE SUBJECT",
+        "TO SPOT: \"! <ACTIVITY> <REF> <FREQ MHZ> <MODE> <COMMENT>\"",
+        "TO GET SPOTS: \"SPOTS <ACTIVITY> <MODE> <COUNT>\" (10 BY DEFAULT)",
+    ] + USAGE_COMMON,
 }
+
+for _activity, _example in USAGE_EXAMPLES.items():
+    USAGESTRING["USAGE " + _activity] = ["EXAMPLE: \"! " + _example + "\""]
+    USAGESTRING["USAGE APRS " + _activity] = ["EXAMPLE: \"! " + _example + "\""]
+    USAGESTRING["USAGE WINLINK " + _activity] = ["EXAMPLE: \"! " + _example + "\""]
+    USAGESTRING["USAGE SMS " + _activity] = ["EXAMPLE: \"!VK2MES " + _example + "\""]
 
 def isfloat(num):
     try:
@@ -211,10 +237,18 @@ def lambda_handler(event, context):
     elif action == 'search':
         response = search(urllib.parse.unquote(event["queryStringParameters"]["message"]).split())
     else:
-        if urllib.parse.unquote(event["queryStringParameters"]["message"]) == "":
+        msg = urllib.parse.unquote(event["queryStringParameters"]["message"]).upper()
+        # The gateways disagree on what they send here: the APRS gateway strips
+        # the leading "USAGE " word, while the SMS/email lambdas pass the whole
+        # message (the SMS one with a trailing [SMS]/[InReach] transport tag).
+        # Normalise so a usage lookup works from every transport.
+        msg = " ".join(msg.replace("[SMS]", "").replace("[INREACH]", "").split())
+        if msg == "USAGE" or msg.startswith("USAGE "):
+            msg = msg[len("USAGE"):].strip()
+        if msg == "":
             usagestring = "USAGE"
-        else: 
-            usagestring = "USAGE " + urllib.parse.unquote(event["queryStringParameters"]["message"].upper())
+        else:
+            usagestring = "USAGE " + msg
         response = usage(usagestring)
 
     response = {

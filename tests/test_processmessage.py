@@ -66,10 +66,44 @@ def test_usage_known_target():
     assert pm.usage("USAGE POTA") == ['EXAMPLE: "! POTA VK-3024 7.195 SSB CQCQ"']
 
 
+def test_usage_lists_the_types():
+    # apspot.radio's Usage page: "usage" replies with the list of usage types.
+    result = pm.usage("USAGE")
+    assert "APRS, SMS, WINLINK" in result[0]
+
+
+def test_usage_each_type():
+    # "usage <type>": basic usage for aprs, sms and winlink.
+    assert any("APSPOT IN THE CALLSIGN FIELD" in line for line in pm.usage("USAGE APRS"))
+    sms = pm.usage("USAGE SMS")
+    assert any(line.startswith('TO SPOT SEND: "!<CALLSIGN> ') for line in sms)
+    assert any("NO SPACE" in line for line in sms)
+    assert any("APSPOT@APSPOT.RADIO" in line for line in pm.usage("USAGE WINLINK"))
+
+
+def test_usage_type_and_activity():
+    # "usage <type> <activity>": an example spot for that activity.
+    assert pm.usage("USAGE APRS SOTA") == ['EXAMPLE: "! SOTA VK3/VN-030 7.090 SSB CQCQ"']
+    assert pm.usage("USAGE WINLINK WWFF") == ['EXAMPLE: "! WWFF VKFF-1929 7.144 SSB CQCQ"']
+    assert pm.usage("USAGE SMS POTA") == ['EXAMPLE: "!VK2MES POTA VK-3024 7.195 SSB CQCQ"']
+
+
+def test_usage_test_keyword_matches_the_spotters():
+    # The replies name the keyword the spotters actually check for.
+    assert any('"APTEST"' in line for line in pm.usage("USAGE APRS"))
+
+
+def test_usage_lines_fit_an_aprs_message():
+    for key, lines in pm.USAGESTRING.items():
+        if key.startswith("USAGE SMS"):
+            continue
+        for line in lines:
+            assert len(line) <= 67, (key, line)
+
+
 def test_usage_unknown_target():
-    # This is the "USAGE SMS"-style path seen in the RF logs: not an error to fix.
-    result = pm.usage("USAGE SMS")
-    assert '"USAGE SMS" NOT SUPPORTED' in result[0]
+    result = pm.usage("USAGE BOGUS")
+    assert '"USAGE BOGUS" NOT SUPPORTED' in result[0]
     assert "SEND \"USAGE\" FOR MORE INFO" in result[1]
 
 
@@ -100,7 +134,53 @@ def test_handler_spots_api_error(http):
 def test_handler_usage_default(http):
     result = pm.lambda_handler(_event("usage", ""), None)
     body = json.loads(result["body"])
-    assert body["response"][0].startswith("APSPOT USAGE INFORMATION")
+    assert body["response"] == pm.USAGESTRING["USAGE"]
+
+
+def test_handler_usage_from_aprs_gateway(http):
+    # The APRS gateway strips the leading "USAGE " word itself.
+    result = pm.lambda_handler(_event("usage", "SMS"), None)
+    body = json.loads(result["body"])
+    assert body["response"] == pm.USAGESTRING["USAGE SMS"]
+
+
+def test_handler_usage_from_sms_gateway(http):
+    # The SMS lambda passes the whole message plus a transport tag.
+    result = pm.lambda_handler(_event("usage", "USAGE [SMS]"), None)
+    body = json.loads(result["body"])
+    assert body["response"] == pm.USAGESTRING["USAGE"]
+
+    result = pm.lambda_handler(_event("usage", "USAGE SMS [SMS]"), None)
+    body = json.loads(result["body"])
+    assert body["response"] == pm.USAGESTRING["USAGE SMS"]
+
+    result = pm.lambda_handler(_event("usage", "usage sms sota [SMS]"), None)
+    body = json.loads(result["body"])
+    assert body["response"] == pm.USAGESTRING["USAGE SMS SOTA"]
+
+
+def test_handler_usage_from_inreach(http):
+    result = pm.lambda_handler(_event("usage", "USAGE WWFF [InReach]"), None)
+    body = json.loads(result["body"])
+    assert body["response"] == pm.USAGESTRING["USAGE WWFF"]
+
+
+def test_handler_usage_from_email_subject(http):
+    # The email lambda passes the whole subject with no tag.
+    result = pm.lambda_handler(_event("usage", "USAGE POTA"), None)
+    body = json.loads(result["body"])
+    assert body["response"] == pm.USAGESTRING["USAGE POTA"]
+
+    result = pm.lambda_handler(_event("usage", "USAGE  WINLINK  POTA"), None)
+    body = json.loads(result["body"])
+    assert body["response"] == pm.USAGESTRING["USAGE WINLINK POTA"]
+
+
+def test_handler_usage_random_text_not_supported(http):
+    result = pm.lambda_handler(_event("usage", "HELLO [SMS]"), None)
+    body = json.loads(result["body"])
+    assert "NOT SUPPORTED" in body["response"][0]
+    assert "SEND \"USAGE\" FOR MORE INFO" in body["response"][1]
 
 
 def test_callapspotapi_unsupported_target():
