@@ -66,10 +66,39 @@ def test_usage_known_target():
     assert pm.usage("USAGE POTA") == ['EXAMPLE: "! POTA VK-3024 7.195 SSB CQCQ"']
 
 
-def test_usage_sms_target():
-    result = pm.usage("USAGE SMS")
-    assert any("SMS" in line for line in result)
-    assert any(line.startswith("TO SPOT SEND") for line in result)
+def test_usage_lists_the_types():
+    # apspot.radio's Usage page: "usage" replies with the list of usage types.
+    result = pm.usage("USAGE")
+    assert "APRS, SMS, WINLINK" in result[0]
+
+
+def test_usage_each_type():
+    # "usage <type>": basic usage for aprs, sms and winlink.
+    assert any("APSPOT IN THE CALLSIGN FIELD" in line for line in pm.usage("USAGE APRS"))
+    sms = pm.usage("USAGE SMS")
+    assert any(line.startswith('TO SPOT SEND: "!<CALLSIGN> ') for line in sms)
+    assert any("NO SPACE" in line for line in sms)
+    assert any("APSPOT@APSPOT.RADIO" in line for line in pm.usage("USAGE WINLINK"))
+
+
+def test_usage_type_and_activity():
+    # "usage <type> <activity>": an example spot for that activity.
+    assert pm.usage("USAGE APRS SOTA") == ['EXAMPLE: "! SOTA VK3/VN-030 7.090 SSB CQCQ"']
+    assert pm.usage("USAGE WINLINK WWFF") == ['EXAMPLE: "! WWFF VKFF-1929 7.144 SSB CQCQ"']
+    assert pm.usage("USAGE SMS POTA") == ['EXAMPLE: "!VK2MES POTA VK-3024 7.195 SSB CQCQ"']
+
+
+def test_usage_test_keyword_matches_the_spotters():
+    # The replies name the keyword the spotters actually check for.
+    assert any('"APTEST"' in line for line in pm.usage("USAGE APRS"))
+
+
+def test_usage_lines_fit_an_aprs_message():
+    for key, lines in pm.USAGESTRING.items():
+        if key.startswith("USAGE SMS"):
+            continue
+        for line in lines:
+            assert len(line) <= 67, (key, line)
 
 
 def test_usage_unknown_target():
@@ -105,7 +134,7 @@ def test_handler_spots_api_error(http):
 def test_handler_usage_default(http):
     result = pm.lambda_handler(_event("usage", ""), None)
     body = json.loads(result["body"])
-    assert body["response"][0].startswith("APSPOT USAGE INFORMATION")
+    assert body["response"] == pm.USAGESTRING["USAGE"]
 
 
 def test_handler_usage_from_aprs_gateway(http):
@@ -125,6 +154,10 @@ def test_handler_usage_from_sms_gateway(http):
     body = json.loads(result["body"])
     assert body["response"] == pm.USAGESTRING["USAGE SMS"]
 
+    result = pm.lambda_handler(_event("usage", "usage sms sota [SMS]"), None)
+    body = json.loads(result["body"])
+    assert body["response"] == pm.USAGESTRING["USAGE SMS SOTA"]
+
 
 def test_handler_usage_from_inreach(http):
     result = pm.lambda_handler(_event("usage", "USAGE WWFF [InReach]"), None)
@@ -137,6 +170,10 @@ def test_handler_usage_from_email_subject(http):
     result = pm.lambda_handler(_event("usage", "USAGE POTA"), None)
     body = json.loads(result["body"])
     assert body["response"] == pm.USAGESTRING["USAGE POTA"]
+
+    result = pm.lambda_handler(_event("usage", "USAGE  WINLINK  POTA"), None)
+    body = json.loads(result["body"])
+    assert body["response"] == pm.USAGESTRING["USAGE WINLINK POTA"]
 
 
 def test_handler_usage_random_text_not_supported(http):
