@@ -25,15 +25,8 @@ env:
   APSPOTAPIURL: https://vf0oj0s1ye.execute-api.ap-southeast-2.amazonaws.com
   BLACKLIST: RGSTRY
 
-# From the 8 December 2026 review (cluster-docs O1209): request the settled minimum (median of
-# daily lows), limit twice the peak (O1210); figures in cluster-docs docs/reports/resources-2026-12-08.md.
-resources:
-  requests:
-    cpu: 5m
-    memory: 32Mi
-  limits:
-    cpu: "2"
-    memory: 80Mi
+# The gateway's CPU and memory requests and limits are in resources.yaml (cluster-docs
+# docs/resources-weekly-review.md), read by Argo CD after this file and before values-dev.yaml.
 
 # Pod priority (cluster-platform priority-classes/): apspot.radio's APRS gateway at apps-critical,
 # with the public sites (the owner, 3 December 2026). values-dev.yaml sets its own.
