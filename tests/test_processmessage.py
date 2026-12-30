@@ -186,3 +186,51 @@ def test_handler_usage_random_text_not_supported(http):
 def test_callapspotapi_unsupported_target():
     resp = pm.callapspotapi("spot", ["BOGUS", "REF", "7.1", "SSB", "CQ"], "VK1ABC")
     assert resp == ["Target not supported"]
+
+
+# --- the ParksNPeaks switch and POTA's route --------------------------------
+
+def _record_gets(monkeypatch, body):
+    urls = []
+
+    def fake_get(url, *args, **kwargs):
+        urls.append(url)
+        return FakeResponse(200, json_body={"response": body})
+
+    monkeypatch.setattr(pm.requests, "get", fake_get)
+    return urls
+
+
+def test_pnp_target_disabled_sends_nothing(monkeypatch):
+    monkeypatch.setattr(pm, "PNP_ENABLED", False)
+    for target in ["WWFF", "SOTA", "SIOTA"]:
+        urls = _record_gets(monkeypatch, "SHOULD NOT BE CALLED")
+        resp = pm.callapspotapi("spot", [target, "VKFF-1929", "7.144", "SSB", "CQ"], "VK2MES")
+        assert resp == ["Error: ParksNPeaks Disabled"]
+        assert urls == []
+
+
+def test_pnp_target_enabled_goes_to_pnp(monkeypatch):
+    monkeypatch.setattr(pm, "PNP_ENABLED", True)
+    urls = _record_gets(monkeypatch, "SUCCESSFULLY SPOTTED FOR VKFF-1929 TO PNP")
+    resp = pm.callapspotapi("spot", ["WWFF", "VKFF-1929", "7.144", "SSB", "CQ"], "VK2MES")
+    assert resp == ["SUCCESSFULLY SPOTTED FOR VKFF-1929 TO PNP"]
+    assert len(urls) == 1 and "/spot/pnp?" in urls[0]
+
+
+def test_vk_pota_goes_to_pota_app_only(monkeypatch):
+    for enabled in [False, True]:
+        monkeypatch.setattr(pm, "PNP_ENABLED", enabled)
+        urls = _record_gets(monkeypatch, "SUCCESSFULLY SPOTTED FOR VK-3024 TO pota.app")
+        resp = pm.callapspotapi("spot", ["POTA", "VK-3024", "7.195", "SSB", "CQ"], "VK2MES")
+        assert resp == ["SUCCESSFULLY SPOTTED FOR VK-3024 TO pota.app"]
+        assert len(urls) == 1 and "/spot/pota?" in urls[0]
+
+
+def test_pnp_switch_reads_the_stage_config(monkeypatch):
+    import importlib
+    for value, expected in [("true", True), ("TRUE", True), ("false", False), ("", False)]:
+        monkeypatch.setenv("pnp_enabled", value)
+        assert importlib.reload(pm).PNP_ENABLED is expected
+    monkeypatch.delenv("pnp_enabled")
+    assert importlib.reload(pm).PNP_ENABLED is False
