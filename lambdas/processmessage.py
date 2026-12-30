@@ -18,7 +18,7 @@ APSPOTAPIURL = os.getenv('APSPOTAPIURL')
 # off, a spot to a ParksNPeaks-only target (WWFF, SOTA, SIOTA) gets PNP_DISABLED_MESSAGE back
 # and nothing is sent. POTA goes to pota.app only, whatever the switch says.
 PNP_ENABLED = os.getenv('pnp_enabled', 'false').strip().lower() == 'true'
-PNP_DISABLED_MESSAGE = "Error: ParksNPeaks Disabled"
+PNP_DISABLED_MESSAGE = "Spotting to ParksNPeaks/OnTheAir disabled"
 
 # The usage replies, as apspot.radio's Usage page sets them out: "USAGE" lists the types,
 # "USAGE <TYPE>" (APRS, SMS, WINLINK) gives that type's basics, and "USAGE <TYPE> <ACTIVITY>"
@@ -28,7 +28,7 @@ USAGE_EXAMPLES = {
     "WWFF": "WWFF VKFF-1929 7.144 SSB CQCQ",
     "SOTA": "SOTA VK3/VN-030 7.090 SSB CQCQ",
     "SIOTA": "SIOTA VK-YNE5 7.090 SSB CQCQ",
-    "POTA": "POTA VK-3024 7.195 SSB CQCQ",
+    "POTA": "POTA AU-3024 7.195 SSB CQCQ",
 }
 
 USAGE_COMMON = [
@@ -173,12 +173,12 @@ def usage(message):
 def validatemessage(message):
     print('Validating Message')
     logging.debug(message)
-    #Check we have the right number of strings
-    if len(message) > 4:
+    #Check we have the right number of strings: <Activity> <Ref> <Freq> <Mode>, the comment optional
+    if len(message) >= 4:
         print("Valid Spot Message Length")
     else:
         # message is the already-split token list. If it arrived as a single
-        # dot-delimited blob (e.g. "POTA.VK-3024.7.195.SSB.CQCQ"), it collapses
+        # dot-delimited blob (e.g. "POTA.AU-3024.7.195.SSB.CQCQ"), it collapses
         # to one token with several dots - flag that the user used dots not
         # spaces; otherwise it's just a malformed/too-short spot.
         if len(message) == 1 and message[0].count('.') > 1:
@@ -189,14 +189,14 @@ def validatemessage(message):
             return "INVALID SPOT - FORMAT: \"! <Target> <Ref> <Freq> <Mode> <Comment>\""
     #Check we have a valid frequency - This could do with some work to verify within HAM bands      
     if isfloat(message[2]):
-        print("Valid Frequency " + message[3])
+        print("Valid Frequency " + message[2])
     else:
         print('ERROR: VALIDATION FAILED: INVALID FREQUENCY')
         return "ERROR: INVALID FREQUENCY - MUST BE DECIMAL"
     #Check to see if the modes are within the expected modes
     if message[3] in ["SSB", "CW", "AM", "FM", "DATA", "PSK", "RTTY"]:
         print('Valid Mode ' + message[3])
-    elif message[3] in ["FT8"] and message[1] == "POTA":
+    elif message[3] in ["FT8"] and message[0] == "POTA":
         print('Valid mode ' + message[3] + ' for POTA')
     else:
         print('ERROR: VALIDATION FAILED: INVALID MODE')
@@ -206,9 +206,9 @@ def validatemessage(message):
 
 def sendspot(message, callsign):
     print('Now we need to see if we got a valid SPOT message')
-    message[0] = message[0].upper()
-    message[1] = message[1].upper()
-    message[3] = message[3].upper()
+    # Activity, ref and mode upper-cased; a short message has fewer of them (validatemessage
+    # then says what's missing).
+    message = [token.upper() if index in (0, 1, 3) else token for index, token in enumerate(message)]
     messagecheck = validatemessage(message)
     if messagecheck == True:
         print('Got a valid SPOT message so process the message')
@@ -219,7 +219,7 @@ def sendspot(message, callsign):
         return response
     else:
         print('ERROR: Invalid spot message, send result of message validation check to user')
-        return response
+        return [messagecheck]
 
 def sendspots(message):
     print('Sending spots request to API')
