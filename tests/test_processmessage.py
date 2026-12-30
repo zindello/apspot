@@ -14,12 +14,12 @@ def test_isfloat():
 
 
 def test_getcomment_appends_tag():
-    msg = "POTA VK-3024 7.195 SSB HELLO THERE".split()
+    msg = "POTA AU-3024 7.195 SSB HELLO THERE".split()
     assert pm.getcomment(msg) == "HELLO THERE [APSPOT]"
 
 
 def test_getcomment_no_comment():
-    msg = "POTA VK-3024 7.195 SSB".split()
+    msg = "POTA AU-3024 7.195 SSB".split()
     assert pm.getcomment(msg) == " [APSPOT]"
 
 
@@ -31,39 +31,46 @@ def test_get_val_default():
 # --- message validation -----------------------------------------------------
 
 def test_validatemessage_valid():
-    assert pm.validatemessage(["POTA", "VK-3024", "7.195", "SSB", "CQCQ"]) is True
+    assert pm.validatemessage(["POTA", "AU-3024", "7.195", "SSB", "CQCQ"]) is True
 
 
 def test_validatemessage_too_short():
-    result = pm.validatemessage(["POTA", "VK-3024", "7.195"])
+    result = pm.validatemessage(["POTA", "AU-3024", "7.195"])
     assert "INVALID SPOT" in result
 
 
 def test_validatemessage_dots_not_spaces():
     # A single dot-delimited blob should get the "use spaces not dots" hint.
-    result = pm.validatemessage(["POTA.VK-3024.7.195.SSB.CQCQ"])
+    result = pm.validatemessage(["POTA.AU-3024.7.195.SSB.CQCQ"])
     assert "SPACES NOT DOTS" in result
 
 
 def test_validatemessage_bad_frequency():
-    result = pm.validatemessage(["POTA", "VK-3024", "SEVEN", "SSB", "CQ"])
+    result = pm.validatemessage(["POTA", "AU-3024", "SEVEN", "SSB", "CQ"])
     assert "INVALID FREQUENCY" in result
 
 
 def test_validatemessage_bad_mode():
-    result = pm.validatemessage(["POTA", "VK-3024", "7.195", "BOGUS", "CQ"])
+    result = pm.validatemessage(["POTA", "AU-3024", "7.195", "BOGUS", "CQ"])
     assert "INVALID MODE" in result
 
 
 def test_validatemessage_ft8_only_for_pota():
-    assert pm.validatemessage(["POTA", "POTA", "7.074", "FT8", "CQ"]) is True
-    assert "INVALID MODE" in pm.validatemessage(["SOTA", "VK", "7.074", "FT8", "CQ"])
+    # message[0] is the activity, message[1] the reference (the "!" is stripped before this).
+    assert pm.validatemessage(["POTA", "AU-3024", "14.074", "FT8", "CQ"]) is True
+    assert pm.validatemessage(["POTA", "AU-3024", "14.074", "FT8"]) is True
+    for activity in ["SOTA", "WWFF", "SIOTA"]:
+        assert "INVALID MODE" in pm.validatemessage([activity, "VK2/CT-001", "14.074", "FT8", "CQ"])
+
+
+def test_validatemessage_comment_optional():
+    assert pm.validatemessage(["POTA", "AU-3024", "7.195", "SSB"]) is True
 
 
 # --- usage lookup -----------------------------------------------------------
 
 def test_usage_known_target():
-    assert pm.usage("USAGE POTA") == ['EXAMPLE: "! POTA VK-3024 7.195 SSB CQCQ"']
+    assert pm.usage("USAGE POTA") == ['EXAMPLE: "! POTA AU-3024 7.195 SSB CQCQ"']
 
 
 def test_usage_lists_the_types():
@@ -85,7 +92,7 @@ def test_usage_type_and_activity():
     # "usage <type> <activity>": an example spot for that activity.
     assert pm.usage("USAGE APRS SOTA") == ['EXAMPLE: "! SOTA VK3/VN-030 7.090 SSB CQCQ"']
     assert pm.usage("USAGE WINLINK WWFF") == ['EXAMPLE: "! WWFF VKFF-1929 7.144 SSB CQCQ"']
-    assert pm.usage("USAGE SMS POTA") == ['EXAMPLE: "!VK2MES POTA VK-3024 7.195 SSB CQCQ"']
+    assert pm.usage("USAGE SMS POTA") == ['EXAMPLE: "!VK2MES POTA AU-3024 7.195 SSB CQCQ"']
 
 
 def test_usage_test_keyword_matches_the_spotters():
@@ -206,7 +213,7 @@ def test_pnp_target_disabled_sends_nothing(monkeypatch):
     for target in ["WWFF", "SOTA", "SIOTA"]:
         urls = _record_gets(monkeypatch, "SHOULD NOT BE CALLED")
         resp = pm.callapspotapi("spot", [target, "VKFF-1929", "7.144", "SSB", "CQ"], "VK2MES")
-        assert resp == ["Error: ParksNPeaks Disabled"]
+        assert resp == ["Spotting to ParksNPeaks/OnTheAir disabled"]
         assert urls == []
 
 
@@ -221,9 +228,9 @@ def test_pnp_target_enabled_goes_to_pnp(monkeypatch):
 def test_vk_pota_goes_to_pota_app_only(monkeypatch):
     for enabled in [False, True]:
         monkeypatch.setattr(pm, "PNP_ENABLED", enabled)
-        urls = _record_gets(monkeypatch, "SUCCESSFULLY SPOTTED FOR VK-3024 TO pota.app")
-        resp = pm.callapspotapi("spot", ["POTA", "VK-3024", "7.195", "SSB", "CQ"], "VK2MES")
-        assert resp == ["SUCCESSFULLY SPOTTED FOR VK-3024 TO pota.app"]
+        urls = _record_gets(monkeypatch, "SUCCESSFULLY SPOTTED FOR AU-3024 TO pota.app")
+        resp = pm.callapspotapi("spot", ["POTA", "AU-3024", "7.195", "SSB", "CQ"], "VK2MES")
+        assert resp == ["SUCCESSFULLY SPOTTED FOR AU-3024 TO pota.app"]
         assert len(urls) == 1 and "/spot/pota?" in urls[0]
 
 
@@ -234,3 +241,31 @@ def test_pnp_switch_reads_the_stage_config(monkeypatch):
         assert importlib.reload(pm).PNP_ENABLED is expected
     monkeypatch.delenv("pnp_enabled")
     assert importlib.reload(pm).PNP_ENABLED is False
+
+
+# --- bad-format spots answer with the validation message, not a crash ---------
+
+def _spot(message):
+    result = pm.lambda_handler(_event("spot", message, "VK2MES"), None)
+    assert result["statusCode"] == 200
+    return json.loads(result["body"])["response"]
+
+
+def test_bad_format_spots_reply_with_the_reason(monkeypatch):
+    def no_calls(*a, **k):
+        raise AssertionError("an invalid spot must not reach the API")
+    monkeypatch.setattr(pm.requests, "get", no_calls)
+    assert _spot("POTA AU-3024") == [pm.validatemessage(["POTA", "AU-3024"])]
+    assert "INVALID SPOT - FORMAT" in _spot("POTA AU-3024")[0]
+    assert "INVALID SPOT - FORMAT" in _spot("POTA")[0]
+    assert "INVALID SPOT - FORMAT" in _spot("")[0]
+    assert _spot("POTA.AU-3024.7.195.SSB.CQ") == ["INVALID SPOT - PLEASE USE SPACES NOT DOTS"]
+    assert "INVALID FREQUENCY" in _spot("POTA AU-3024 SEVEN SSB CQ")[0]
+    assert "INVALID MODE" in _spot("POTA AU-3024 7.195 XYZ CQ")[0]
+    assert "INVALID MODE" in _spot("SOTA VK2/CT-001 14.074 FT8 CQ")[0]
+
+
+def test_ft8_pota_spot_reaches_pota_app(monkeypatch):
+    urls = _record_gets(monkeypatch, "SUCCESSFULLY SPOTTED FOR AU-3024 TO pota.app")
+    assert _spot("pota au-3024 14.074 ft8 CQ") == ["SUCCESSFULLY SPOTTED FOR AU-3024 TO pota.app"]
+    assert len(urls) == 1 and "/spot/pota?" in urls[0] and "mode=FT8" in urls[0]
