@@ -1,4 +1,6 @@
-requests
-cachetools
-aprslib
-urllib3
+# Pinned to the versions the running image (apspot-aprs, built 4 November 2026) installed;
+# Renovate moves them by pull request.
+requests==2.34.2
+cachetools==7.2.8
+aprslib==0.7.2
+urllib3==2.8.0
