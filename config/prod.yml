@@ -1,4 +1,5 @@
 environment:
+  pnp_enabled: 'false'
   pnp_api_url: 'https://api.ontheair.nz/api'
   pnp_api_user_id: 'APSPOT'
   pnp_api_user_key: '5829'

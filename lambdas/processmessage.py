@@ -14,6 +14,12 @@ pota_api_dev_url = os.environ['pota_api_dev_url']
 
 APSPOTAPIURL = os.getenv('APSPOTAPIURL')
 
+# The ParksNPeaks switch. Off unless the stage config sets pnp_enabled to "true". While it is
+# off, a spot to a ParksNPeaks-only target (WWFF, SOTA, SIOTA) gets PNP_DISABLED_MESSAGE back
+# and nothing is sent. POTA goes to pota.app only, whatever the switch says.
+PNP_ENABLED = os.getenv('pnp_enabled', 'false').strip().lower() == 'true'
+PNP_DISABLED_MESSAGE = "Error: ParksNPeaks Disabled"
+
 # The usage replies, as apspot.radio's Usage page sets them out: "USAGE" lists the types,
 # "USAGE <TYPE>" (APRS, SMS, WINLINK) gives that type's basics, and "USAGE <TYPE> <ACTIVITY>"
 # an example spot. "USAGE <ACTIVITY>" (the older form) still answers with the APRS example.
@@ -100,7 +106,10 @@ def callapspotapi(action, message, callsign=None):
                     print('Got a non 200 response from the API, error out')
                     print(potaspot)
                     response.append("Failed posting spot to pota.app")
-            if message[0] in ["WWFF","SOTA","SIOTA"] or (message[0] == "POTA" and message[1].startswith('VK')):
+            if message[0] in ["WWFF","SOTA","SIOTA"] and not PNP_ENABLED:
+                print('ParksNPeaks is switched off, not sending the spot')
+                response.append(PNP_DISABLED_MESSAGE)
+            elif message[0] in ["WWFF","SOTA","SIOTA"]:
                 pnp_full_url = APSPOTAPIURL + '/spot/pnp' + '?pnpSpotType=' + message[0] + '&callsign=' + callsign + '&ref=' + urllib.parse.quote_plus(message[1]) + '&freq=' + urllib.parse.quote_plus(message[2]) + '&mode=' + message[3] + '&comment=' + urllib.parse.quote_plus(getcomment(message))
                 print(pnp_full_url)
                 pnpspot = requests.get(pnp_full_url, timeout=10)
