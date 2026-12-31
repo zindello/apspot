@@ -202,3 +202,15 @@ def test_body_is_valid_json_with_quotes_in_the_reply(monkeypatch):
                         lambda *a, **k: FakeResponse(200, json_body={"success": False, "message": 'bad "mode"'}))
     body = json.loads(spot_pnp.lambda_handler(_pnp_event(), None)["body"])
     assert body["response"].startswith("ERRPNP: UNABLE TO POST SPOT")
+
+
+def test_ausparks_reference_checked_as_ausparks_park(monkeypatch):
+    seen = {}
+
+    def fake_get(url, params=None, **kw):
+        seen["code"] = params["code"]
+        return FakeResponse(200, json_body=[{"asset_type": "ausparks park", "is_active": True}])
+
+    monkeypatch.setattr(spot_pnp.requests, "get", fake_get)
+    assert spot_pnp.validateref_pnp("AUSPARKS", "AUS-5495") is True
+    assert seen["code"] == "AUS-5495"

@@ -33,11 +33,18 @@ USAGE_EXAMPLES = {
     "SOTA": "SOTA VK3/VN-030 7.090 SSB CQCQ",
     "SIOTA": "SIOTA VK-YNE5 7.090 SSB CQCQ",
     "POTA": "POTA AU-3024 7.195 SSB CQCQ",
+    "AUSPARKS": "AUSPARKS AUS-0133 7.144 SSB CQCQ",
 }
 
+# The activities posted through OnTheAir (ParksNPeaks' successor), each to its asset type
+# there (spot_pnp.PNP_ASSET_TYPES). AUSParks spots go there as OnTheAir's AUSP class.
+PNP_ACTIVITIES = ["WWFF", "SOTA", "SIOTA", "AUSPARKS"]
+# Other names accepted for an activity.
+ACTIVITY_ALIASES = {"AUSP": "AUSPARKS"}
+
 USAGE_COMMON = [
-    "ACTIVITIES: WWFF, SOTA, POTA, SIOTA | CASE INSENSITIVE",
-    "MODES: SSB, CW, FM, AM, DATA, AND FT8 FOR POTA",
+    "ACTIVITIES: WWFF, SOTA, POTA, SIOTA, AUSPARKS | CASE INSENSITIVE",
+    "MODES: SSB, CW, FM, AM, DATA, AND FT8 FOR POTA AND AUSPARKS",
     "INCLUDE \"APTEST\" IN THE COMMENT AND THE SPOT WILL NOT BE POSTED",
     "POTA MULTI-PARK: LIST THE PARKS EG \"! POTA AU-3024 AU-3025 ...\"",
 ]
@@ -97,7 +104,7 @@ def callapspotapi(action, message, callsign=None):
     response = []
     if action == "spot":
         print('Got a SPOT request for the API, checking destination')
-        if message[0] in ["POTA","WWFF","SOTA","SIOTA"]:
+        if message[0] in ["POTA"] + PNP_ACTIVITIES:
             if message[0] == "POTA":
                 print('Message destination is POTA, setting up the call to the API to send to pota')
                 pota_full_url = APSPOTAPIURL + '/spot/pota' + '?callsign=' + callsign + '&ref=' + urllib.parse.quote_plus(message[1]) + '&freq=' + urllib.parse.quote_plus(message[2]) + '&mode=' + message[3] + '&comment=' + urllib.parse.quote_plus(getcomment(message))
@@ -111,10 +118,10 @@ def callapspotapi(action, message, callsign=None):
                     print('Got a non 200 response from the API, error out')
                     print(potaspot)
                     response.append("Failed posting spot to pota.app")
-            if message[0] in ["WWFF","SOTA","SIOTA"] and not PNP_ENABLED:
+            if message[0] in PNP_ACTIVITIES and not PNP_ENABLED:
                 print('ParksNPeaks is switched off, not sending the spot')
                 response.append(PNP_DISABLED_MESSAGE)
-            elif message[0] in ["WWFF","SOTA","SIOTA"]:
+            elif message[0] in PNP_ACTIVITIES:
                 pnp_full_url = APSPOTAPIURL + '/spot/pnp' + '?pnpSpotType=' + message[0] + '&callsign=' + callsign + '&ref=' + urllib.parse.quote_plus(message[1]) + '&freq=' + urllib.parse.quote_plus(message[2]) + '&mode=' + message[3] + '&comment=' + urllib.parse.quote_plus(getcomment(message))
                 print(pnp_full_url)
                 pnpspot = requests.get(pnp_full_url, timeout=10)
@@ -225,7 +232,7 @@ def validatemessage(message):
     #Check to see if the modes are within the expected modes
     if message[3] in ["SSB", "CW", "AM", "FM", "DATA", "PSK", "RTTY"]:
         print('Valid Mode ' + message[3])
-    elif message[3] in ["FT8"] and message[0] == "POTA":
+    elif message[3] in ["FT8"] and message[0] in ["POTA", "AUSPARKS"]:
         print('Valid mode ' + message[3] + ' for POTA')
     else:
         print('ERROR: VALIDATION FAILED: INVALID MODE')
@@ -248,6 +255,8 @@ def sendspot(message, callsign):
     # then says what's missing).
     message = collectpotarefs(message)
     message = [token.upper() if index in (0, 1, 3) else token for index, token in enumerate(message)]
+    if message:
+        message[0] = ACTIVITY_ALIASES.get(message[0], message[0])
     messagecheck = validatemessage(message)
     if messagecheck == True:
         print('Got a valid SPOT message so process the message')
@@ -262,6 +271,8 @@ def sendspot(message, callsign):
 
 def sendspots(message):
     print('Sending spots request to API')
+    if message:
+        message[0] = ACTIVITY_ALIASES.get(message[0].upper(), message[0])
     response = callapspotapi("spots", message)
     print('Got response from API:')
     print(response)

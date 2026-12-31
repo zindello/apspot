@@ -44,6 +44,12 @@ functions:
       - httpApi:
           method: GET
           path: /spots/sota
+  spotsausparks:
+    handler: lambdas/spots_ausparks.lambda_handler
+    events:
+      - httpApi:
+          method: GET
+          path: /spots/ausparks
   spotssiota:
     handler: lambdas/spots_siota.lambda_handler
     events:
