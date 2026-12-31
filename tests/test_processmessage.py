@@ -306,3 +306,41 @@ def test_multi_park_spot_reaches_pota_with_all_parks(monkeypatch):
     assert _spot("POTA AU-3024 AU-3025 7.195 SSB 2-FER") == ["SUCCESSFULLY SPOTTED FOR AU-3024 +1 TO pota.app"]
     assert len(urls) == 1 and "ref=AU-3024%2CAU-3025" in urls[0] and "freq=7.195" in urls[0]
     assert "comment=2-FER" in urls[0]
+
+
+# --- AUSParks, through OnTheAir --------------------------------------------------
+
+def test_ausparks_goes_to_ontheair(monkeypatch):
+    monkeypatch.setattr(pm, "PNP_ENABLED", True)
+    for activity in ["AUSPARKS", "ausparks", "AUSP"]:
+        urls = _record_gets(monkeypatch, "SUCCESSFULLY SPOTTED FOR AUS-5495 TO PNP")
+        assert _spot(activity + " AUS-5495 146.500 FM CQ") == ["SUCCESSFULLY SPOTTED FOR AUS-5495 TO PNP"]
+        assert len(urls) == 1 and "/spot/pnp?" in urls[0] and "pnpSpotType=AUSPARKS" in urls[0]
+
+
+def test_ausparks_obeys_the_pnp_switch(monkeypatch):
+    monkeypatch.setattr(pm, "PNP_ENABLED", False)
+    urls = _record_gets(monkeypatch, "SHOULD NOT BE CALLED")
+    assert _spot("AUSPARKS AUS-5495 146.500 FM CQ") == [pm.PNP_DISABLED_MESSAGE]
+    assert urls == []
+
+
+def test_ausparks_allows_ft8():
+    assert pm.validatemessage(["AUSPARKS", "AUS-5495", "14.074", "FT8"]) is True
+
+
+def test_wwff_still_goes_to_ontheair(monkeypatch):
+    monkeypatch.setattr(pm, "PNP_ENABLED", True)
+    urls = _record_gets(monkeypatch, "SUCCESSFULLY SPOTTED FOR VKFF-1929 TO PNP")
+    assert _spot("WWFF VKFF-1929 7.144 SSB CQ") == ["SUCCESSFULLY SPOTTED FOR VKFF-1929 TO PNP"]
+    assert "pnpSpotType=WWFF" in urls[0]
+
+
+def test_spots_ausp_alias_reads_ausparks(monkeypatch):
+    urls = _record_gets(monkeypatch, ["SPOT 1: X"])
+    pm.lambda_handler(_event("spots", "AUSP 3"), None)
+    assert "/spots/ausparks?" in urls[0]
+
+
+def test_usage_ausparks_example():
+    assert pm.usage("USAGE AUSPARKS") == ['EXAMPLE: "! AUSPARKS AUS-0133 7.144 SSB CQCQ"']

@@ -28,6 +28,7 @@ PNP_ASSET_TYPES = {
     "SOTA": "summit",
     "POTA": "pota park",
     "SIOTA": "silo",
+    "AUSPARKS": "ausparks park",
 }
 
 spotResponse = []

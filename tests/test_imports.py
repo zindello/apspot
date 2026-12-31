@@ -16,6 +16,7 @@ DEPLOYED_MODULES = [
     "processmessage",
     "spot_pota",
     "spot_pnp",
+    "spots_ausparks",
     "spots_pota",
     "spots_sota",
     "spots_siota",
