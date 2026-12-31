@@ -269,3 +269,40 @@ def test_ft8_pota_spot_reaches_pota_app(monkeypatch):
     urls = _record_gets(monkeypatch, "SUCCESSFULLY SPOTTED FOR AU-3024 TO pota.app")
     assert _spot("pota au-3024 14.074 ft8 CQ") == ["SUCCESSFULLY SPOTTED FOR AU-3024 TO pota.app"]
     assert len(urls) == 1 and "/spot/pota?" in urls[0] and "mode=FT8" in urls[0]
+
+
+# --- multi-park POTA ----------------------------------------------------------
+
+def test_collectpotarefs_space_comma_plus():
+    expect = ["POTA", "AU-3024,AU-3025,AU-3026", "7.195", "SSB", "CQ"]
+    assert pm.collectpotarefs("POTA AU-3024 AU-3025 AU-3026 7.195 SSB CQ".split()) == expect
+    assert pm.collectpotarefs("POTA AU-3024,AU-3025+AU-3026 7.195 SSB CQ".split()) == expect
+    assert pm.collectpotarefs("pota au-3024 au-3025,au-3026 7.195 SSB CQ".split()) == expect
+
+
+def test_collectpotarefs_leaves_single_and_other_activities():
+    assert pm.collectpotarefs("POTA AU-3024 7.195 SSB CQ".split()) == ["POTA", "AU-3024", "7.195", "SSB", "CQ"]
+    msg = "SOTA VK2/CT-001 VK2/CT-002 7.090 SSB".split()
+    assert pm.collectpotarefs(msg) == msg
+
+
+def test_collectpotarefs_stops_at_other_prefix_and_dedupes():
+    # A different prefix is not taken as a park; the message then fails on its frequency.
+    assert pm.collectpotarefs("POTA AU-3024 US-1234 7.195 SSB".split())[:3] == ["POTA", "AU-3024", "US-1234"]
+    assert pm.collectpotarefs("POTA AU-3024 AU-3024 7.195 SSB".split())[:2] == ["POTA", "AU-3024"]
+    # A comment that looks like a park, after the mode, stays a comment.
+    assert pm.collectpotarefs("POTA AU-3024 7.195 SSB AU-3025".split()) == ["POTA", "AU-3024", "7.195", "SSB", "AU-3025"]
+
+
+def test_validatemessage_multi_park():
+    assert pm.validatemessage(["POTA", "AU-3024,AU-3025", "7.195", "SSB"]) is True
+    assert "SHARE A PREFIX" in pm.validatemessage(["POTA", "AU-3024,US-1234", "7.195", "SSB"])
+    many = ",".join("AU-%04d" % n for n in range(1, 23))
+    assert "TOO MANY PARKS" in pm.validatemessage(["POTA", many, "7.195", "SSB"])
+
+
+def test_multi_park_spot_reaches_pota_with_all_parks(monkeypatch):
+    urls = _record_gets(monkeypatch, "SUCCESSFULLY SPOTTED FOR AU-3024 +1 TO pota.app")
+    assert _spot("POTA AU-3024 AU-3025 7.195 SSB 2-FER") == ["SUCCESSFULLY SPOTTED FOR AU-3024 +1 TO pota.app"]
+    assert len(urls) == 1 and "ref=AU-3024%2CAU-3025" in urls[0] and "freq=7.195" in urls[0]
+    assert "comment=2-FER" in urls[0]
