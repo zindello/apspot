@@ -43,8 +43,18 @@ def validatepark_pota(park):
             return False
     return True
 
+def parklabel(refs):
+    # Kept short for APRS's 67-character replies: "AU-3024" or "AU-3024 +2".
+    return refs[0] + (" +" + str(len(refs) - 1) if len(refs) > 1 else "")
+
 def sendpotaspot(actcallsign, actsite, actmode, actfreq, actcomment):
-    spotpayload = {"activator": actcallsign, "spotter": actcallsign, "frequency": str(float(actfreq) * 1000), "reference": actsite, "mode": actmode, "source": "APSPOT-APRS", "comments": actcomment }
+    # actsite is one park, or several as a comma list (main park first). Extra parks go in
+    # otherReferences, a list of refs, as pota.app's own spot form posts them.
+    refs = [ref for ref in actsite.split(",") if ref]
+    spotpayload = {"activator": actcallsign, "spotter": actcallsign, "frequency": str(float(actfreq) * 1000), "reference": refs[0], "mode": actmode, "source": "APSPOT-APRS", "comments": actcomment }
+    if len(refs) > 1:
+        spotpayload["otherReferences"] = refs[1:]
+    actsite = parklabel(refs)
     logging.info("Sending " + json.dumps(spotpayload))
     response = []
     if "APTEST" not in actcomment.upper():
@@ -80,17 +90,18 @@ def lambda_handler(event, context):
 
     spotResponse = []
 
+    refs = [r for r in ref.split(",") if r]
     callcheck = validatecall_pota(callsign)
-    parkcheck = validatepark_pota(ref)
+    badparks = [r for r in refs if not validatepark_pota(r)]
 
-    if callcheck and parkcheck:
+    if callcheck and refs and not badparks:
         spotResponse = sendpotaspot(callsign, ref, mode, freq, comment)
     else:
         spotResponse = "ERRPOTA:"
         if callcheck != True:
             spotResponse = spotResponse + " " + callsign + " NOT IN DB"
-        if parkcheck != True:
-            spotResponse = spotResponse + " " + ref + " NOT IN DB"
+        if badparks or not refs:
+            spotResponse = spotResponse + " " + (",".join(badparks) or ref) + " NOT IN DB"
         
 
 
