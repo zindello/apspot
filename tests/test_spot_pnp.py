@@ -140,3 +140,65 @@ def test_handler_unknown_spot_type(http):
     result = spot_pnp.lambda_handler(event, None)
     body = json.loads(result["body"])
     assert "NOT IN DB" in body["response"]
+
+
+# --- OnTheAir unreachable: timeouts, refused connections, certificate errors ----
+
+import requests as _requests
+
+
+def _raise(exc):
+    def _f(*a, **k):
+        raise exc
+    return _f
+
+
+def _pnp_event(comment="CQ [APSPOT]"):
+    return {"queryStringParameters": {
+        "pnpSpotType": "WWFF", "callsign": "VK1ABC", "ref": "VKFF-1929",
+        "freq": "7.144", "mode": "SSB", "comment": comment}}
+
+
+def test_calls_carry_a_timeout(monkeypatch):
+    seen = []
+
+    def fake_get(url, **kw):
+        seen.append(kw.get("timeout"))
+        return FakeResponse(200, json_body=[{"asset_type": "wwff park", "is_active": True}])
+
+    def fake_post(url, **kw):
+        seen.append(kw.get("timeout"))
+        return FakeResponse(200, json_body={"success": True})
+
+    monkeypatch.setattr(spot_pnp.requests, "get", fake_get)
+    monkeypatch.setattr(spot_pnp.requests, "post", fake_post)
+    spot_pnp.lambda_handler(_pnp_event(), None)
+    assert seen == [spot_pnp.TIMEOUT, spot_pnp.TIMEOUT]
+
+
+def test_reference_check_unreachable_answers_cleanly(monkeypatch):
+    for exc in [_requests.exceptions.SSLError("hostname mismatch"),
+                _requests.exceptions.ConnectTimeout("timed out"),
+                _requests.exceptions.ConnectionError("refused")]:
+        monkeypatch.setattr(spot_pnp.requests, "get", _raise(exc))
+        monkeypatch.setattr(spot_pnp.requests, "post", _raise(AssertionError("must not post")))
+        result = spot_pnp.lambda_handler(_pnp_event(), None)
+        assert result["statusCode"] == 200
+        assert json.loads(result["body"])["response"] == spot_pnp.ONTHEAIR_UNREACHABLE
+
+
+def test_spot_post_unreachable_answers_cleanly(monkeypatch):
+    monkeypatch.setattr(spot_pnp.requests, "get",
+                        lambda *a, **k: FakeResponse(200, json_body=[{"asset_type": "wwff park", "is_active": True}]))
+    monkeypatch.setattr(spot_pnp.requests, "post", _raise(_requests.exceptions.ReadTimeout("slow")))
+    result = spot_pnp.lambda_handler(_pnp_event(), None)
+    assert json.loads(result["body"])["response"] == spot_pnp.ONTHEAIR_UNREACHABLE
+
+
+def test_body_is_valid_json_with_quotes_in_the_reply(monkeypatch):
+    monkeypatch.setattr(spot_pnp.requests, "get",
+                        lambda *a, **k: FakeResponse(200, json_body=[{"asset_type": "wwff park", "is_active": True}]))
+    monkeypatch.setattr(spot_pnp.requests, "post",
+                        lambda *a, **k: FakeResponse(200, json_body={"success": False, "message": 'bad "mode"'}))
+    body = json.loads(spot_pnp.lambda_handler(_pnp_event(), None)["body"])
+    assert body["response"].startswith("ERRPNP: UNABLE TO POST SPOT")

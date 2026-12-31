@@ -14,6 +14,12 @@ pnp_api_user_key = os.environ['pnp_api_user_key']
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
+# Each OnTheAir call gets at most 8 seconds: a spot makes two (the reference check, then the
+# post), and processmessage gives this lambda 10 seconds in all. A call that fails to connect,
+# times out or is refused (a certificate problem, say) answers ONTHEAIR_UNREACHABLE.
+TIMEOUT = 8
+ONTHEAIR_UNREACHABLE = "ERRPNP: ONTHEAIR NOT REACHABLE, TRY AGAIN LATER"
+
 # ParksNPeaks now runs on the "On The Air" platform. Spot references are
 # validated against its /assets endpoint; each PnP spot class maps to one
 # asset_type there (see /api/assettypes).
@@ -47,9 +53,13 @@ def validateref_pnp(pnpSpotType, ref):
     print('Validating ' + pnpSpotType + ' reference ' + ref + ' against PNP assets')
     # The assets code lookup only matches when '/' is sent as '_'
     # (e.g. SOTA summit VK3/VC-001 is looked up as VK3_VC-001).
-    lookup = requests.get(pnp_api_url + '/assets',
-                          params={"code": ref.replace('/', '_')},
-                          headers=HEADERS)
+    try:
+        lookup = requests.get(pnp_api_url + '/assets',
+                              params={"code": ref.replace('/', '_')},
+                              headers=HEADERS, timeout=TIMEOUT)
+    except requests.RequestException as error:
+        print('ERRPNP: UNABLE TO REACH PNP ASSET DATABASE: ' + repr(error))
+        return None
     if lookup.status_code != 200:
         print('ERRPNP: UNABLE TO POST SPOT - PNP ASSET DATABASE NOT AVAILABLE')
         return False
@@ -91,9 +101,13 @@ def sendpnpspot(actclass, actcallsign, actsite, actmode, actfreq, actcomment):
     print("Sending " + json.dumps(logpayload))
     # Posted as multipart/form-data: the platform's documented example uses
     # curl -F, and newer platform builds 500 on urlencoded bodies.
-    spot = requests.post(pnp_api_url + "/spots",
-                         files={k: (None, str(v)) for k, v in spotpayload.items()},
-                         headers=HEADERS)
+    try:
+        spot = requests.post(pnp_api_url + "/spots",
+                             files={k: (None, str(v)) for k, v in spotpayload.items()},
+                             headers=HEADERS, timeout=TIMEOUT)
+    except requests.RequestException as error:
+        print('ERRPNP: UNABLE TO REACH PNP SPOT URL: ' + repr(error))
+        return ONTHEAIR_UNREACHABLE
     if spot.status_code == 200:
         try:
             result = json.loads(spot.text)
@@ -129,7 +143,9 @@ def lambda_handler(event, context):
     # /assets and callsigns are validated server-side on spot submission.
     refcheck = validateref_pnp(pnpSpotType, ref)
 
-    if refcheck:
+    if refcheck is None:
+        spotResponse = ONTHEAIR_UNREACHABLE
+    elif refcheck:
         spotResponse = sendpnpspot(pnpSpotType, callsign, ref, mode, freq, comment)
     else:
         spotResponse = "ERRPNP: " + ref + " NOT IN DB"
@@ -141,6 +157,6 @@ def lambda_handler(event, context):
             "Access-Control-Allow-Origin": '*',
             "Access-Control-Allow-Methods": 'OPTIONS,GET'
         },
-        "body": "{ \"response\":\"" + spotResponse + "\" }"
+        "body": json.dumps({"response": spotResponse})
     }
     return response
