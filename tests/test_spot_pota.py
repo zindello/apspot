@@ -88,3 +88,53 @@ def test_handler_unknown_call(http):
     result = spot_pota.lambda_handler(event, None)
     body = json.loads(result["body"])
     assert "NOT IN DB" in body["response"]
+
+
+def test_sendpotaspot_multi_park_payload(http):
+    captured = {}
+
+    def fake_post(url, json=None, **kw):
+        captured["json"] = json
+        return FakeResponse(200, text='{"activator":"VK1ABC"}')
+
+    http(spot_pota, post=fake_post)
+    result = spot_pota.sendpotaspot("VK1ABC", "AU-3024,AU-3025,AU-3026", "SSB", "7.195", "CQ")
+    assert captured["json"]["reference"] == "AU-3024"
+    assert captured["json"]["otherReferences"] == ["AU-3025", "AU-3026"]
+    assert result == "SUCCESSFULLY SPOTTED FOR AU-3024 +2 TO pota.app"
+
+
+def test_sendpotaspot_single_park_has_no_other_references(http):
+    captured = {}
+
+    def fake_post(url, json=None, **kw):
+        captured["json"] = json
+        return FakeResponse(200, text='{"activator":"VK1ABC"}')
+
+    http(spot_pota, post=fake_post)
+    spot_pota.sendpotaspot("VK1ABC", "AU-3024", "SSB", "7.195", "CQ")
+    assert "otherReferences" not in captured["json"]
+
+
+def test_handler_multi_park_checks_every_park(http):
+    checked = []
+
+    def fake_get(url, *a, **k):
+        if "/stats/user/" in url:
+            return FakeResponse(200, text='{"callsign":"VK1ABC"}')
+        if "/park/" in url:
+            checked.append(url.rsplit("/", 1)[1])
+            active = 0 if url.endswith("AU-9999") else 1
+            return FakeResponse(200, text='{"active": %d}' % active)
+        return FakeResponse(404)
+
+    def no_post(*a, **k):
+        raise AssertionError("must not post when a park is bad")
+
+    http(spot_pota, get=fake_get, post=no_post)
+    event = {"queryStringParameters": {
+        "callsign": "VK1ABC", "ref": "AU-3024,AU-9999", "freq": "7.195",
+        "mode": "SSB", "comment": "CQ"}}
+    body = json.loads(spot_pota.lambda_handler(event, None)["body"])
+    assert checked == ["AU-3024", "AU-9999"]
+    assert body["response"] == "ERRPOTA: AU-9999 NOT IN DB"

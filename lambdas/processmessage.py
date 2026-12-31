@@ -3,6 +3,7 @@ import requests
 import json
 import os
 import urllib.parse
+import re
 
 logging.basicConfig(
     format='%(asctime)s %(levelname)-8s %(message)s',
@@ -20,6 +21,9 @@ APSPOTAPIURL = os.getenv('APSPOTAPIURL')
 PNP_ENABLED = os.getenv('pnp_enabled', 'false').strip().lower() == 'true'
 PNP_DISABLED_MESSAGE = "Spotting to ParksNPeaks/OnTheAir disabled"
 
+# Multi-park POTA spots: pota.app takes a main park plus up to 20 more (its spot form's limit).
+POTA_MAX_PARKS = 21
+
 # The usage replies, as apspot.radio's Usage page sets them out: "USAGE" lists the types,
 # "USAGE <TYPE>" (APRS, SMS, WINLINK) gives that type's basics, and "USAGE <TYPE> <ACTIVITY>"
 # an example spot. "USAGE <ACTIVITY>" (the older form) still answers with the APRS example.
@@ -35,6 +39,7 @@ USAGE_COMMON = [
     "ACTIVITIES: WWFF, SOTA, POTA, SIOTA | CASE INSENSITIVE",
     "MODES: SSB, CW, FM, AM, DATA, AND FT8 FOR POTA",
     "INCLUDE \"APTEST\" IN THE COMMENT AND THE SPOT WILL NOT BE POSTED",
+    "POTA MULTI-PARK: LIST THE PARKS EG \"! POTA AU-3024 AU-3025 ...\"",
 ]
 
 USAGESTRING = {
@@ -170,6 +175,30 @@ def usage(message):
         response.append("SEND \"USAGE\" FOR MORE INFO")
     return response
 
+def splitrefs(token):
+    return [ref for ref in re.split(r"[,+]", token.upper()) if ref]
+
+def collectpotarefs(message):
+    # A POTA spot can name several parks: after the first, every token whose parks share its
+    # prefix ("AU-" for AU-3024) is another park, until the frequency. Commas or plus signs
+    # also separate parks ("AU-3024,AU-3025"). The parks are folded into message[1] as a comma
+    # list, so the rest of the message keeps its usual positions.
+    if len(message) < 2 or message[0].upper() != "POTA":
+        return message
+    refs = splitrefs(message[1])
+    if not refs:
+        return message
+    prefix = refs[0].split('-')[0] + '-'
+    index = 2
+    while index < len(message):
+        more = splitrefs(message[index])
+        if not more or not all(ref.startswith(prefix) for ref in more):
+            break
+        refs.extend(more)
+        index += 1
+    refs = list(dict.fromkeys(refs))
+    return [message[0].upper(), ",".join(refs)] + message[index:]
+
 def validatemessage(message):
     print('Validating Message')
     logging.debug(message)
@@ -201,6 +230,15 @@ def validatemessage(message):
     else:
         print('ERROR: VALIDATION FAILED: INVALID MODE')
         return "ERROR: INVALID MODE - MUST BE SSB|CW|AM|FM|DATA"
+    if message[0] == "POTA":
+        refs = message[1].split(",")
+        prefix = refs[0].split('-')[0] + '-'
+        if not all(ref.startswith(prefix) for ref in refs):
+            print('ERROR: VALIDATION FAILED: MULTI-PARK REFS WITH DIFFERENT PREFIXES')
+            return "ERROR: MULTI-PARK REFS MUST SHARE A PREFIX EG AU-"
+        if len(refs) > POTA_MAX_PARKS:
+            print('ERROR: VALIDATION FAILED: TOO MANY PARKS')
+            return "ERROR: TOO MANY PARKS - MAX " + str(POTA_MAX_PARKS)
     print('Valid Message')
     return True
 
@@ -208,6 +246,7 @@ def sendspot(message, callsign):
     print('Now we need to see if we got a valid SPOT message')
     # Activity, ref and mode upper-cased; a short message has fewer of them (validatemessage
     # then says what's missing).
+    message = collectpotarefs(message)
     message = [token.upper() if index in (0, 1, 3) else token for index, token in enumerate(message)]
     messagecheck = validatemessage(message)
     if messagecheck == True:
